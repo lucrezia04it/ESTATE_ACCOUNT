@@ -5,50 +5,48 @@ class EstateProperty(models.Model):
     _inherit = "estate.property"
 
     def action_sold(self):
-
-        if not self.buyer_id:
-            raise UserError("Ehi! Non puoi vendere se non mi dici chi compra")
-            #if self.selling_price <= 0
-                #raise UserError("Non puoi vendere una casa con prezzo a 0")
-
-        res = super(EstateProperty, self).action_sold() #Chiamiamo il metodo originale per assicurarci che la casa venga segnata come 'Venduta'
+        # 1. Ciclo su self: fondamentale perché 'self' può contenere più case
+        for record in self:
+            if not record.buyer_id:
+                raise UserError("Ehi! Non puoi vendere se non mi dici chi compra")
             
-        print("Preparazione alla creazione della fattura...")
+            if record.selling_price <= 0:
+                raise UserError("Non puoi vendere una casa con prezzo a 0")
 
-        journal = self.env['account.journal'].search([('type', '=', 'sale')], limit=1)
+            # 2. Creazione della fattura DENTRO il ciclo for
+            # Usiamo sudo() per i permessi e creiamo il record
+            self.env['account.move'].sudo().create({
+                'partner_id': record.buyer_id.id,
+                'move_type': 'out_invoice',
+                'ref': record.name,
+                'invoice_line_ids': [
+                    (0, 0, {
+                        'name': "Commissione vendita " + record.name,
+                        'quantity': 1,
+                        'price_unit': record.selling_price * 0.06
+                    }),
+                    (0, 0, {
+                        'name': "Spese amministrative",
+                        'quantity': 1,
+                        'price_unit': 100.00,
+                    })
+                    
+                        #ESEMPIO
+                    #(0, 0, {
+                    #    'name': "Sconto benvenuto",
+                    #    'quantity': 1,
+                    #    'price_unit': -50.00,  #segno MENO così sottrae
+                    #})
 
-        self.env['account.move'].sudo().create({
-            'partner_id': self.buyer_id.id,
-            'move_type': 'out_invoice',
-            'invoice_line_ids': [
-                (0,0, {
-                    'name': "commissione vendita " + self.name,
-                    'quantity': 1,
-                    'price_unit': self.selling_price * 0.06
-                }),
-                (0,0, {
-                    'name': "spese amministrative",
-                    'quantity': 1,
-                    'price_unit': 100.00,
-                })
-                
-                       #ESEMPIO
-                #(0, 0, {
-                #    'name': "Sconto benvenuto",
-                #    'quantity': 1,
-                #    'price_unit': -50.00,  #segno MENO così sottrae
-                #})
+                    #(0, 0, {
+                    #    'name': "Rimborso bollli",
+                    #   'quantity': 1,
+                    #   'price_unit': -2,
+                    #})
 
-                #(0, 0, {
-                #    'name': "Rimborso bollli",
-                #   'quantity': 1,
-                #   'price_unit': -2,
-                #})
-
-            ]             #[(0, 0, {'valori'})] -> Crea (0) un record da Zero (0) con questi Dati ({...})
-        })
-
-        return res
+                ]             #[(0, 0, {'valori'})] -> Crea (0) un record da Zero (0) con questi Dati ({...})
+            })
+        return super(EstateProperty, self).action_sold()
 
 
 """
